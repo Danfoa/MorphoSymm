@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "MorphoSymm",
+  "project_id": "7299b95b-0f65-4630-b5f4-1ed39095be2b"
+}
