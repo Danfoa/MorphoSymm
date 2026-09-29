@@ -1,7 +1,8 @@
 """Simulator-agnostic static visualization of robots, symmetric copies and vector data.
 
 Every function takes the scene (and robot instances) it should act on and never exposes simulator objects: a
-``Scene`` and a ``Robot`` are opaque handles. The backend ("mujoco" today) is chosen once in ``create_scene``.
+``Scene`` and a ``Robot`` are opaque handles. The backend ("mujoco", or "simple"/"meshcat" for
+Pinocchio + Meshcat) is chosen once in ``create_scene``.
 No simulation is stepped; the simulators are used as static renderers.
 """
 
@@ -56,9 +57,11 @@ def _backend_class(name: str) -> type[RenderBackend]:
         from morpho_symm.utils.backend.mujoco_backend import MujocoBackend
 
         return MujocoBackend
-    if name == "simple":
-        raise NotImplementedError("The 'simple' (Pinocchio) visualization backend is not implemented yet; use 'mujoco'.")
-    raise ValueError(f"Unknown visualization backend {name!r}; available: 'mujoco'.")
+    if name in ("simple", "meshcat"):  # Pinocchio model, drawn with Pinocchio's Meshcat visualizer
+        from morpho_symm.utils.backend.meshcat_backend import MeshcatBackend
+
+        return MeshcatBackend
+    raise ValueError(f"Unknown visualization backend {name!r}; available: 'mujoco', 'simple' (alias 'meshcat').")
 
 
 def create_scene(backend: str = "mujoco", gui: bool = False, **sim_kwargs: Any) -> Scene:

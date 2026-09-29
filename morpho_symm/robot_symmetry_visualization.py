@@ -7,7 +7,7 @@ the CoM linear/angular momentum (a polar vector and an axial vector), contact fo
 The script is simulator-agnostic: it only calls ``morpho_symm.utils.backend.visualization`` and the robot
 representations, never a simulator object. The simulator is only used as a static renderer.
 
-    python -m morpho_symm.robot_symmetry_visualization --robot anymal_c --group K4 --backend mujoco
+    python -m morpho_symm.robot_symmetry_visualization --robot anymal_c --group K4
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import pathlib
 import numpy as np
 
 from morpho_symm import load_robot_symmetry
+from morpho_symm.catalogue import load_robot_spec
 from morpho_symm.utils.backend import visualization as viz
 
 MOMENTUM_COLORS = ((1.0, 0.6, 0.0, 1.0), (0.533, 0.8, 0.0, 1.0))  # linear (polar), angular (axial)
@@ -63,10 +64,16 @@ def _isometry_axes(reps, group):
     return unique(normals), unique(axes)
 
 
+def default_backend(robot_id: str) -> str:
+    """MuJoCo when the catalogue has an MJCF for the robot, Meshcat (Pinocchio + URDF) otherwise."""
+    spec = load_robot_spec(robot_id.lower()) or {}
+    return "mujoco" if spec.get("models", {}).get("mujoco", {}).get("source") else "meshcat"
+
+
 def visualize(
     robot_id: str,
     group: str | None,
-    backend: str = "mujoco",
+    backend: str | None = None,
     *,
     gui: bool = False,
     seed: int = 0,
@@ -79,6 +86,7 @@ def visualize(
     **sim_kwargs,
 ) -> list[pathlib.Path]:
     rng = np.random.default_rng(seed)
+    backend = backend or default_backend(robot_id)
     reps = load_robot_symmetry(robot_id, group=group)  # no simulator needed for the representations
     G = reps["Q_js"].group
     rep_Q, rep_TQ, rep_E3, rep_R3, rep_R3p = (reps[k] for k in ("Q_js", "TqQ_js", "E3", "R3", "R3_pseudo"))
@@ -173,7 +181,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--robot", default="solo", help="catalogue robot id")
     parser.add_argument("--group", default=None, help="(sub)group, e.g. K4 or C2; default: the robot's full group")
-    parser.add_argument("--backend", default="mujoco", choices=["mujoco", "simple"])
+    parser.add_argument("--backend", default=None, choices=["mujoco", "simple", "meshcat"],
+                        help="default: mujoco if the robot has an MJCF, else meshcat (URDF via Pinocchio, in the browser)")
     parser.add_argument("--gui", action="store_true", help="open the simulator's interactive viewer")
     parser.add_argument("--make-gif", action="store_true", help="render an orbiting GIF")
     parser.add_argument("--make-imgs", action="store_true", help="render a few still views")

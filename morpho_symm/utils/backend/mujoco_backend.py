@@ -183,74 +183,37 @@ class MujocoBackend(RenderBackend):
         image = renderer.render().copy()
         return image
 
-    def run_interactive(self, camera: CameraSpec, max_frames: int | None = None) -> np.ndarray | None:
-        """Own GLFW window rendering the very scene of ``render`` (not MuJoCo's default viewer).
+    def run_interactive(self, camera: CameraSpec) -> None:
+        """MuJoCo's stock passive viewer (native mouse/keyboard camera controls) showing the scene of ``render``.
 
-        Left drag rotates, right drag pans, scroll zooms. With ``max_frames`` the loop stops after that many frames and
-        the last frame is returned (used to test the window without a user).
+        The viewer's own model geoms are hidden; every posed robot copy and decoration is drawn into ``user_scn``.
         """
-        import glfw
+        import mujoco.viewer
 
-        if not glfw.init():
-            raise RuntimeError("Could not initialise GLFW.")
-        window = glfw.create_window(camera.width, camera.height, "MorphoSymm symmetry visualization", None, None)
-        if window is None:
-            glfw.terminate()
-            raise RuntimeError("Could not create a window (is a display available?).")
-        glfw.make_context_current(window)
-        glfw.swap_interval(1)
-        model, option, perturb = self.model, mujoco.MjvOption(), mujoco.MjvPerturb()
-        free = mujoco.MjvCamera()
-        free.type = mujoco.mjtCamera.mjCAMERA_FREE
-        free.lookat[:], free.distance, free.azimuth, free.elevation = camera.target, camera.distance, camera.yaw + 90.0, camera.pitch
-        scene = mujoco.MjvScene(model, maxgeom=_MAX_GEOM)
-        context = mujoco.MjrContext(model, mujoco.mjtFontScale.mjFONTSCALE_150)
-        state = {"left": False, "right": False, "x": 0.0, "y": 0.0}
-
-        def on_button(win, button, action, mods):
-            state["left"] = glfw.get_mouse_button(win, glfw.MOUSE_BUTTON_LEFT) == glfw.PRESS
-            state["right"] = glfw.get_mouse_button(win, glfw.MOUSE_BUTTON_RIGHT) == glfw.PRESS
-            state["x"], state["y"] = glfw.get_cursor_pos(win)
-
-        def on_move(win, x, y):
-            dx, dy = x - state["x"], y - state["y"]
-            state["x"], state["y"] = x, y
-            _, height = glfw.get_window_size(win)
-            if state["left"]:
-                mujoco.mjv_moveCamera(model, mujoco.mjtMouse.mjMOUSE_ROTATE_H, dx / height, dy / height, scene, free)
-            elif state["right"]:
-                mujoco.mjv_moveCamera(model, mujoco.mjtMouse.mjMOUSE_MOVE_H, dx / height, dy / height, scene, free)
-
-        def on_scroll(win, dx, dy):
-            mujoco.mjv_moveCamera(model, mujoco.mjtMouse.mjMOUSE_ZOOM, 0.0, -0.05 * dy, scene, free)
-
-        glfw.set_mouse_button_callback(window, on_button)
-        glfw.set_cursor_pos_callback(window, on_move)
-        glfw.set_scroll_callback(window, on_scroll)
-        first, frame, image = self.robots[0].handle["data"], 0, None
-        try:
-            while not glfw.window_should_close(window) and (max_frames is None or frame < max_frames):
-                width, height = glfw.get_framebuffer_size(window)
-                viewport = mujoco.MjrRect(0, 0, width, height)
-                mujoco.mjv_updateScene(model, first, option, perturb, free, mujoco.mjtCatBit.mjCAT_ALL.value, scene)
-                scene.ngeom = 0
-                scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
-                scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
+        model = self.model
+        with mujoco.viewer.launch_passive(model, self.robots[0].handle["data"], show_left_ui=False, show_right_ui=False) as viewer:
+            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+            viewer.cam.lookat[:], viewer.cam.distance = camera.target, camera.distance
+            viewer.cam.azimuth, viewer.cam.elevation = camera.yaw + 90.0, camera.pitch
+            # Same conditions as gym-quadruped's viewer: no shadows/reflections, soft headlight (set in add_robot).
+            viewer.user_scn.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = False
+            viewer.user_scn.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = False
+            model.light_castshadow[:] = 0
+            model.mat_reflectance[:] = 0.0
+            for light in range(model.nlight):  # user_scn lights are not drawn by the viewer: retune the model's own
+                model.light_type[light] = mujoco.mjtLightType.mjLIGHT_DIRECTIONAL
+                model.light_dir[light], model.light_pos[light] = (0.0, 0.0, -1.0), (0.0, 0.0, 5.0)
+                model.light_ambient[light], model.light_diffuse[light], model.light_specular[light] = 0.0, 0.6, 0.3
+            viewer.opt.geomgroup[:] = 0  # hide the viewer's own copy; user_scn holds all posed copies
+            option, scene = mujoco.MjvOption(), viewer.user_scn
+            while viewer.is_running():
+                cam = viewer.cam
+                pose = CameraSpec(distance=cam.distance, yaw=cam.azimuth - 90.0, pitch=cam.elevation, target=tuple(cam.lookat))
+                scene.ngeom = scene.nlight = 0
                 self._fill_scene(scene, option)
-                self._add_backdrop_and_light(scene, scene.camera[0].pos.copy(), scene.camera[0].forward.copy(), scene.camera[0].up.copy())
-                mujoco.mjr_render(viewport, scene, context)
-                if max_frames is not None and frame == max_frames - 1:
-                    image = np.empty((height, width, 3), dtype=np.uint8)
-                    mujoco.mjr_readPixels(image, None, viewport, context)
-                    image = image[::-1]
-                glfw.swap_buffers(window)
-                glfw.poll_events()
-                frame += 1
-        finally:
-            context.free()
-            glfw.destroy_window(window)
-            glfw.terminate()
-        return image
+                self._add_backdrop_and_light(scene, *orbit_camera_pose(pose))
+                viewer.sync()
+                time.sleep(1 / 60)
 
     def close(self) -> None:
         self._renderers.clear()
