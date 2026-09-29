@@ -1,0 +1,20 @@
+schema_version: 1
+id: baxter
+display_name: baxter
+floating_base: false
+coordinates:
+  joint_positions: [head_pan, left_s0, left_s1, left_e0, left_e1, left_w0, left_w1, left_w2, right_s0, right_s1, right_e0,
+    right_e1, right_w0, right_w1, right_w2]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  head:
+    dofs: [head_pan]
+    instances:
+      head_pan: [head_pan]
+  arm:
+    dofs: [s_0, s_1, e_0, e_1, w_0, w_1, w_2]
+    instances:
+      left: [left_s0, left_s1, left_e0, left_e1, left_w0, left_w1, left_w2]
+      right: [right_s0, right_s1, right_e0, right_e1, right_w0, right_w1, right_w2]
+models:
+  simple: {source: baxter_description}

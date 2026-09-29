@@ -1,0 +1,16 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      torso:
+        dofs: [-back_bkz, back_bky, -back_bkx, neck_ry]
+      arm:
+        instances: [r, l]
+        dofs: [-arm_shz, -arm_shx, arm_ely, -arm_elx, arm_wry, -arm_wrx, -arm_wry_2]
+      leg:
+        instances: [r, l]
+        dofs: [-leg_hpz, -leg_hpx, leg_hpy, leg_kny, leg_aky, -leg_akx]

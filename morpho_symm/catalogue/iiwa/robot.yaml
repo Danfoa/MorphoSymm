@@ -1,0 +1,25 @@
+schema_version: 1
+id: iiwa
+display_name: iiwa
+floating_base: false
+coordinates:
+  joint_positions: [iiwa_joint_1, iiwa_joint_2, iiwa_joint_3, iiwa_joint_4, iiwa_joint_5, iiwa_joint_6, iiwa_joint_7]
+  joint_velocities: same_as_positions
+  offsets: {iiwa_joint_1: 1.5707963267948966}
+kinematic_branches:
+  arm:
+    dofs: [iiwa_joint_1, iiwa_joint_2, iiwa_joint_3, iiwa_joint_4, iiwa_joint_5, iiwa_joint_6, iiwa_joint_7]
+    instances:
+      arm: [iiwa_joint_1, iiwa_joint_2, iiwa_joint_3, iiwa_joint_4, iiwa_joint_5, iiwa_joint_6, iiwa_joint_7]
+models:
+  simple: {source: iiwa14_description}
+  mujoco:
+    source: iiwa14_mj_description
+    joint_names:
+      iiwa_joint_1: joint1
+      iiwa_joint_2: joint2
+      iiwa_joint_3: joint3
+      iiwa_joint_4: joint4
+      iiwa_joint_5: joint5
+      iiwa_joint_6: joint6
+      iiwa_joint_7: joint7

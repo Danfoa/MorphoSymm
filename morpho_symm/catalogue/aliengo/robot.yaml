@@ -1,0 +1,19 @@
+schema_version: 1
+id: aliengo
+display_name: aliengo
+floating_base: true
+coordinates:
+  joint_positions: [FL_hip_joint, FL_thigh_joint, FL_calf_joint, FR_hip_joint, FR_thigh_joint, FR_calf_joint, RL_hip_joint,
+    RL_thigh_joint, RL_calf_joint, RR_hip_joint, RR_thigh_joint, RR_calf_joint]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [hip_joint, thigh_joint, calf_joint]
+    instances:
+      FL: [FL_hip_joint, FL_thigh_joint, FL_calf_joint]
+      FR: [FR_hip_joint, FR_thigh_joint, FR_calf_joint]
+      RL: [RL_hip_joint, RL_thigh_joint, RL_calf_joint]
+      RR: [RR_hip_joint, RR_thigh_joint, RR_calf_joint]
+models:
+  simple: {source: aliengo_description}
+  mujoco: {source: aliengo_mj_description}

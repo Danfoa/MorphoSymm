@@ -1,0 +1,15 @@
+schema_version: 1
+id: ur10
+display_name: ur10
+floating_base: false
+coordinates:
+  joint_positions: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+  joint_velocities: same_as_positions
+  offsets: {shoulder_pan_joint: 1.5707963267948966, shoulder_lift_joint: -1.5707963267948966, wrist_1_joint: -1.5707963267948966}
+kinematic_branches:
+  arm:
+    dofs: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+    instances:
+      arm: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+models:
+  mujoco: {source: ur10e_mj_description}

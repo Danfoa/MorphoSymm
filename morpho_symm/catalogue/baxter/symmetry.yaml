@@ -1,0 +1,13 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      head:
+        dofs: [-head_pan]
+      arm:
+        instances: [right, left]
+        dofs: [-s_0, s_1, -e_0, e_1, -w_0, w_1, -w_2]

@@ -1,0 +1,20 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      wheel_front_joint:
+        instances: [left, right]
+        dofs: [wheel_front_joint]
+      wheel_rear_joint:
+        instances: [left, right]
+        dofs: [wheel_rear_joint]
+      torso_head:
+        dofs: [torso_lift_joint, -head_1_joint, head_2_joint]
+      arm:
+        instances: [right, left]
+        dofs: [arm_1_joint, arm_2_joint, arm_3_joint, arm_4_joint, arm_5_joint, arm_6_joint, arm_7_joint, gripper_right_finger_joint,
+          gripper_left_finger_joint]

@@ -1,0 +1,10 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      arm:
+        dofs: [-iiwa_joint_1, -iiwa_joint_2, -iiwa_joint_3, -iiwa_joint_4, -iiwa_joint_5, -iiwa_joint_6, -iiwa_joint_7]

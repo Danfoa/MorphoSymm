@@ -1,0 +1,22 @@
+schema_version: 1
+group: K4
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      leg:
+        instances: [rf, rh, lf, lh]
+        dofs: [haa_joint, hfe_joint, kfe_joint]
+  transversal:
+    euclidean:
+      reflection:
+        normal: [1, 0, 0]
+    kinematic_branches:
+      leg:
+        instances: [lh, lf, rh, rf]
+        dofs: [haa_joint, -hfe_joint, -kfe_joint]
+subgroups:
+  C2: [sagittal]
+  C2_transversal: [transversal]

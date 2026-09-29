@@ -1,0 +1,58 @@
+schema_version: 1
+id: mini_cheetah
+display_name: MIT Mini Cheetah
+floating_base: true
+coordinates:
+  joint_positions:
+    - FL_HAA
+    - FL_HFE
+    - FL_KFE
+    - FR_HAA
+    - FR_HFE
+    - FR_KFE
+    - HL_HAA
+    - HL_HFE
+    - HL_KFE
+    - HR_HAA
+    - HR_HFE
+    - HR_KFE
+  joint_velocities: same_as_positions
+  # model joint angle = canonical + offset (see solo/robot.yaml).
+  offsets:
+    FL_HAA: 0.0
+    FL_HFE: 1.5707963267948966
+    FL_KFE: 0.0
+    FR_HAA: 0.0
+    FR_HFE: 1.5707963267948966
+    FR_KFE: 0.0
+    HL_HAA: 0.0
+    HL_HFE: -1.5707963267948966
+    HL_KFE: 0.0
+    HR_HAA: 0.0
+    HR_HFE: -1.5707963267948966
+    HR_KFE: 0.0
+kinematic_branches:
+  legs:
+    dofs: [HAA, HFE, KFE]
+    instances:
+      FL: [FL_HAA, FL_HFE, FL_KFE]
+      FR: [FR_HAA, FR_HFE, FR_KFE]
+      HL: [HL_HAA, HL_HFE, HL_KFE]
+      HR: [HR_HAA, HR_HFE, HR_KFE]
+models:
+  simple:
+    source: mini_cheetah_description
+    joint_names:
+      FL_HAA: torso_to_abduct_fl_j
+      FL_HFE: abduct_fl_to_thigh_fl_j
+      FL_KFE: thigh_fl_to_knee_fl_j
+      FR_HAA: torso_to_abduct_fr_j
+      FR_HFE: abduct_fr_to_thigh_fr_j
+      FR_KFE: thigh_fr_to_knee_fr_j
+      HL_HAA: torso_to_abduct_hl_j
+      HL_HFE: abduct_hl_to_thigh_hl_j
+      HL_KFE: thigh_hl_to_knee_hl_j
+      HR_HAA: torso_to_abduct_hr_j
+      HR_HFE: abduct_hr_to_thigh_hr_j
+      HR_KFE: thigh_hr_to_knee_hr_j
+  # robot_descriptions ships no MJCF for this robot; pass an MjModel to validate with MuJoCo.

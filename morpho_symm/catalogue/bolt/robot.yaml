@@ -1,0 +1,15 @@
+schema_version: 1
+id: bolt
+display_name: bolt
+floating_base: true
+coordinates:
+  joint_positions: [FL_HAA, FL_HFE, FL_KFE, FR_HAA, FR_HFE, FR_KFE]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [HAA, HFE, KFE]
+    instances:
+      FL: [FL_HAA, FL_HFE, FL_KFE]
+      FR: [FR_HAA, FR_HFE, FR_KFE]
+models:
+  simple: {source: bolt_description}

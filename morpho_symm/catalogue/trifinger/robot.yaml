@@ -1,0 +1,18 @@
+schema_version: 1
+id: trifinger
+display_name: trifinger
+floating_base: false
+coordinates:
+  joint_positions: [finger_base_to_upper_joint_0, finger_upper_to_middle_joint_0, finger_middle_to_lower_joint_0, finger_base_to_upper_joint_120,
+    finger_upper_to_middle_joint_120, finger_middle_to_lower_joint_120, finger_base_to_upper_joint_240, finger_upper_to_middle_joint_240,
+    finger_middle_to_lower_joint_240]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  finger:
+    dofs: [finger_base_to_upper_joint, finger_upper_to_middle_joint, finger_middle_to_lower_joint]
+    instances:
+      i0: [finger_base_to_upper_joint_0, finger_upper_to_middle_joint_0, finger_middle_to_lower_joint_0]
+      i120: [finger_base_to_upper_joint_120, finger_upper_to_middle_joint_120, finger_middle_to_lower_joint_120]
+      i240: [finger_base_to_upper_joint_240, finger_upper_to_middle_joint_240, finger_middle_to_lower_joint_240]
+models:
+  simple: {source: trifinger_edu_description}

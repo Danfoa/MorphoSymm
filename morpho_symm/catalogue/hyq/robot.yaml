@@ -1,0 +1,18 @@
+schema_version: 1
+id: hyq
+display_name: hyq
+floating_base: true
+coordinates:
+  joint_positions: [lf_haa_joint, lf_hfe_joint, lf_kfe_joint, lh_haa_joint, lh_hfe_joint, lh_kfe_joint, rf_haa_joint, rf_hfe_joint,
+    rf_kfe_joint, rh_haa_joint, rh_hfe_joint, rh_kfe_joint]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [haa_joint, hfe_joint, kfe_joint]
+    instances:
+      lf: [lf_haa_joint, lf_hfe_joint, lf_kfe_joint]
+      lh: [lh_haa_joint, lh_hfe_joint, lh_kfe_joint]
+      rf: [rf_haa_joint, rf_hfe_joint, rf_kfe_joint]
+      rh: [rh_haa_joint, rh_hfe_joint, rh_kfe_joint]
+models:
+  simple: {source: hyq_description}

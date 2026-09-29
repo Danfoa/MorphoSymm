@@ -1,0 +1,12 @@
+schema_version: 1
+group: C3
+generators:
+  rotation:
+    euclidean:
+      rotation:
+        axis: [0, 0, 1]
+        angle: 2.094395102393
+    kinematic_branches:
+      finger:
+        instances: [i120, i240, i0]
+        dofs: [finger_base_to_upper_joint, finger_upper_to_middle_joint, finger_middle_to_lower_joint]

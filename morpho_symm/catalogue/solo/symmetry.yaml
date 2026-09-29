@@ -1,0 +1,31 @@
+schema_version: 1
+group: C2xC2xC2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      legs:
+        instances: [FR, HR, FL, HL]
+        dofs: [-HAA, HFE, KFE]
+  transversal:
+    euclidean:
+      reflection:
+        normal: [1, 0, 0]
+    kinematic_branches:
+      legs:
+        instances: [HL, FL, HR, FR]
+        dofs: [HAA, -HFE, -KFE]
+  frontal:
+    euclidean:
+      reflection:
+        normal: [0, 0, 1]
+    kinematic_branches:
+      legs:
+        dofs: [-HAA, -HFE, -KFE]
+subgroups:
+  K4: [sagittal, transversal]
+  C2: [sagittal]
+  C2_transversal: [transversal]
+  C2_frontal: [frontal]

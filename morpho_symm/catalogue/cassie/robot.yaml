@@ -1,0 +1,19 @@
+schema_version: 1
+id: cassie
+display_name: cassie
+floating_base: true
+coordinates:
+  joint_positions: [LeftHipRoll, LeftHipYaw, LeftHipPitch, LeftKneePitch, LeftShinPitch, LeftTarsusPitch, LeftAchillesSpring,
+    LeftFootPitch, RightHipRoll, RightHipYaw, RightHipPitch, RightKneePitch, RightShinPitch, RightTarsusPitch, RightAchillesSpring,
+    RightFootPitch]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [Hip_Roll, Hip_Yaw, Hip_Pitch, Knee_Pitch, Shin_Pitch, Tarsus_Pitch, Achilles_Spring, Foot_Pitch]
+    instances:
+      Left: [LeftHipRoll, LeftHipYaw, LeftHipPitch, LeftKneePitch, LeftShinPitch, LeftTarsusPitch, LeftAchillesSpring, LeftFootPitch]
+      Right: [RightHipRoll, RightHipYaw, RightHipPitch, RightKneePitch, RightShinPitch, RightTarsusPitch, RightAchillesSpring,
+        RightFootPitch]
+models:
+  simple: {source: cassie_description}
+  # cassie_mj_description names/closed-chain joints do not match the URDF joint set; supply an MjModel to validate with MuJoCo.

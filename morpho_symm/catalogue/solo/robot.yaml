@@ -1,0 +1,38 @@
+schema_version: 1
+id: solo
+display_name: Solo 12
+floating_base: true
+coordinates:
+  joint_positions:
+    - FL_HAA
+    - FL_HFE
+    - FL_KFE
+    - HL_HAA
+    - HL_HFE
+    - HL_KFE
+    - FR_HAA
+    - FR_HFE
+    - FR_KFE
+    - HR_HAA
+    - HR_HFE
+    - HR_KFE
+  joint_velocities: same_as_positions
+  # model joint angle = canonical + offset. Taken from the legacy `q_zero`: the frontal (z) reflection negates
+  # coordinates about this reference pose, not about the URDF zero.
+  offsets:
+    FL_HFE: -1.5707963267948966
+    HL_HFE: 1.5707963267948966
+    FR_HFE: -1.5707963267948966
+    HR_HFE: 1.5707963267948966
+kinematic_branches:
+  legs:
+    dofs: [HAA, HFE, KFE]
+    instances:
+      FL: [FL_HAA, FL_HFE, FL_KFE]
+      HL: [HL_HAA, HL_HFE, HL_KFE]
+      FR: [FR_HAA, FR_HFE, FR_KFE]
+      HR: [HR_HAA, HR_HFE, HR_KFE]
+models:
+  simple:
+    source: solo_description
+  # robot_descriptions ships no MJCF for this robot; pass an MjModel to validate with MuJoCo.

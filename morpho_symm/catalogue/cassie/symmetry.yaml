@@ -1,0 +1,11 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      leg:
+        instances: [Right, Left]
+        dofs: [-Hip_Roll, -Hip_Yaw, Hip_Pitch, Knee_Pitch, Shin_Pitch, Tarsus_Pitch, Achilles_Spring, Foot_Pitch]

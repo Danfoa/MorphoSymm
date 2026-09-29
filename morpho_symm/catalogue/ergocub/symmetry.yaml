@@ -1,0 +1,18 @@
+schema_version: 1
+group: C2
+generators:
+  sagittal:
+    euclidean:
+      reflection:
+        normal: [0, 1, 0]
+    kinematic_branches:
+      leg:
+        instances: [r, l]
+        dofs: [hip_pitch, hip_roll, hip_yaw, knee, ankle_pitch, ankle_roll]
+      torso:
+        dofs: [-torso_roll, torso_pitch, -torso_yaw, neck_pitch, -neck_roll, -neck_yaw, camera_tilt]
+      arm:
+        instances: [r, l]
+        dofs: [shoulder_pitch, shoulder_roll, shoulder_yaw, elbow, wrist_yaw, wrist_roll, wrist_pitch, index_add, index_prox,
+          index_dist, middle_prox, middle_dist, pinkie_prox, pinkie_dist, ring_prox, ring_dist, thumb_add, thumb_prox,
+          thumb_dist]

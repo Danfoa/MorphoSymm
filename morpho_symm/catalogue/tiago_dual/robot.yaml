@@ -1,0 +1,36 @@
+schema_version: 1
+id: tiago_dual
+display_name: tiago_dual
+floating_base: false
+coordinates:
+  joint_positions: [wheel_front_right_joint, wheel_front_left_joint, wheel_rear_right_joint, wheel_rear_left_joint, torso_lift_joint,
+    head_1_joint, head_2_joint, arm_left_1_joint, arm_left_2_joint, arm_left_3_joint, arm_left_4_joint, arm_left_5_joint,
+    arm_left_6_joint, arm_left_7_joint, gripper_left_right_finger_joint, gripper_left_left_finger_joint, arm_right_1_joint,
+    arm_right_2_joint, arm_right_3_joint, arm_right_4_joint, arm_right_5_joint, arm_right_6_joint, arm_right_7_joint, gripper_right_right_finger_joint,
+    gripper_right_left_finger_joint]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  wheel_front_joint:
+    dofs: [wheel_front_joint]
+    instances:
+      right: [wheel_front_right_joint]
+      left: [wheel_front_left_joint]
+  wheel_rear_joint:
+    dofs: [wheel_rear_joint]
+    instances:
+      right: [wheel_rear_right_joint]
+      left: [wheel_rear_left_joint]
+  torso_head:
+    dofs: [torso_lift_joint, head_1_joint, head_2_joint]
+    instances:
+      torso_head: [torso_lift_joint, head_1_joint, head_2_joint]
+  arm:
+    dofs: [arm_1_joint, arm_2_joint, arm_3_joint, arm_4_joint, arm_5_joint, arm_6_joint, arm_7_joint, gripper_right_finger_joint,
+      gripper_left_finger_joint]
+    instances:
+      left: [arm_left_1_joint, arm_left_2_joint, arm_left_3_joint, arm_left_4_joint, arm_left_5_joint, arm_left_6_joint, arm_left_7_joint,
+        gripper_left_right_finger_joint, gripper_left_left_finger_joint]
+      right: [arm_right_1_joint, arm_right_2_joint, arm_right_3_joint, arm_right_4_joint, arm_right_5_joint, arm_right_6_joint,
+        arm_right_7_joint, gripper_right_right_finger_joint, gripper_right_left_finger_joint]
+models:
+  mujoco: {source: tiago++_mj_description}

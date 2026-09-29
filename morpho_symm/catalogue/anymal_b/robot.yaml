@@ -1,0 +1,32 @@
+schema_version: 1
+id: anymal_b
+display_name: ANYmal B
+floating_base: true
+coordinates:
+  joint_positions:
+    - LF_HAA
+    - LF_HFE
+    - LF_KFE
+    - LH_HAA
+    - LH_HFE
+    - LH_KFE
+    - RF_HAA
+    - RF_HFE
+    - RF_KFE
+    - RH_HAA
+    - RH_HFE
+    - RH_KFE
+  joint_velocities: same_as_positions
+kinematic_branches:
+  legs:
+    dofs: [HAA, HFE, KFE]
+    instances:
+      LF: [LF_HAA, LF_HFE, LF_KFE]
+      LH: [LH_HAA, LH_HFE, LH_KFE]
+      RF: [RF_HAA, RF_HFE, RF_KFE]
+      RH: [RH_HAA, RH_HFE, RH_KFE]
+models:
+  simple:
+    source: anymal_b_description
+  mujoco:
+    source: anymal_b_mj_description

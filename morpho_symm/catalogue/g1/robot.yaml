@@ -1,0 +1,34 @@
+schema_version: 1
+id: g1
+display_name: g1
+floating_base: true
+coordinates:
+  joint_positions: [left_hip_pitch_joint, left_hip_roll_joint, left_hip_yaw_joint, left_knee_joint, left_ankle_pitch_joint,
+    left_ankle_roll_joint, right_hip_pitch_joint, right_hip_roll_joint, right_hip_yaw_joint, right_knee_joint, right_ankle_pitch_joint,
+    right_ankle_roll_joint, waist_yaw_joint, waist_roll_joint, waist_pitch_joint, left_shoulder_pitch_joint, left_shoulder_roll_joint,
+    left_shoulder_yaw_joint, left_elbow_joint, left_wrist_roll_joint, left_wrist_pitch_joint, left_wrist_yaw_joint, right_shoulder_pitch_joint,
+    right_shoulder_roll_joint, right_shoulder_yaw_joint, right_elbow_joint, right_wrist_roll_joint, right_wrist_pitch_joint,
+    right_wrist_yaw_joint]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [hip_pitch_joint, hip_roll_joint, hip_yaw_joint, knee_joint, ankle_pitch_joint, ankle_roll_joint]
+    instances:
+      left: [left_hip_pitch_joint, left_hip_roll_joint, left_hip_yaw_joint, left_knee_joint, left_ankle_pitch_joint, left_ankle_roll_joint]
+      right: [right_hip_pitch_joint, right_hip_roll_joint, right_hip_yaw_joint, right_knee_joint, right_ankle_pitch_joint,
+        right_ankle_roll_joint]
+  waist:
+    dofs: [waist_yaw_joint, waist_roll_joint, waist_pitch_joint]
+    instances:
+      waist: [waist_yaw_joint, waist_roll_joint, waist_pitch_joint]
+  arm:
+    dofs: [shoulder_pitch_joint, shoulder_roll_joint, shoulder_yaw_joint, elbow_joint, wrist_roll_joint, wrist_pitch_joint,
+      wrist_yaw_joint]
+    instances:
+      left: [left_shoulder_pitch_joint, left_shoulder_roll_joint, left_shoulder_yaw_joint, left_elbow_joint, left_wrist_roll_joint,
+        left_wrist_pitch_joint, left_wrist_yaw_joint]
+      right: [right_shoulder_pitch_joint, right_shoulder_roll_joint, right_shoulder_yaw_joint, right_elbow_joint, right_wrist_roll_joint,
+        right_wrist_pitch_joint, right_wrist_yaw_joint]
+models:
+  simple: {source: g1_description}
+  mujoco: {source: g1_mj_description}

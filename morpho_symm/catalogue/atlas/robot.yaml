@@ -1,0 +1,26 @@
+schema_version: 1
+id: atlas
+display_name: atlas
+floating_base: true
+coordinates:
+  joint_positions: [back_bkz, back_bky, back_bkx, l_arm_shz, l_arm_shx, l_arm_ely, l_arm_elx, l_arm_wry, l_arm_wrx, l_arm_wry2,
+    neck_ry, r_arm_shz, r_arm_shx, r_arm_ely, r_arm_elx, r_arm_wry, r_arm_wrx, r_arm_wry2, l_leg_hpz, l_leg_hpx, l_leg_hpy,
+    l_leg_kny, l_leg_aky, l_leg_akx, r_leg_hpz, r_leg_hpx, r_leg_hpy, r_leg_kny, r_leg_aky, r_leg_akx]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  torso:
+    dofs: [back_bkz, back_bky, back_bkx, neck_ry]
+    instances:
+      torso: [back_bkz, back_bky, back_bkx, neck_ry]
+  arm:
+    dofs: [arm_shz, arm_shx, arm_ely, arm_elx, arm_wry, arm_wrx, arm_wry_2]
+    instances:
+      l: [l_arm_shz, l_arm_shx, l_arm_ely, l_arm_elx, l_arm_wry, l_arm_wrx, l_arm_wry2]
+      r: [r_arm_shz, r_arm_shx, r_arm_ely, r_arm_elx, r_arm_wry, r_arm_wrx, r_arm_wry2]
+  leg:
+    dofs: [leg_hpz, leg_hpx, leg_hpy, leg_kny, leg_aky, leg_akx]
+    instances:
+      l: [l_leg_hpz, l_leg_hpx, l_leg_hpy, l_leg_kny, l_leg_aky, l_leg_akx]
+      r: [r_leg_hpz, r_leg_hpx, r_leg_hpy, r_leg_kny, r_leg_aky, r_leg_akx]
+models:
+  simple: {source: atlas_v4_description}

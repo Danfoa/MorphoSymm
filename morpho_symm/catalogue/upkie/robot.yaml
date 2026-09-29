@@ -1,0 +1,15 @@
+schema_version: 1
+id: upkie
+display_name: upkie
+floating_base: true
+coordinates:
+  joint_positions: [left_hip, left_knee, left_wheel, right_hip, right_knee, right_wheel]
+  joint_velocities: same_as_positions
+kinematic_branches:
+  leg:
+    dofs: [hip, knee, wheel]
+    instances:
+      left: [left_hip, left_knee, left_wheel]
+      right: [right_hip, right_knee, right_wheel]
+models:
+  simple: {source: upkie_description}
