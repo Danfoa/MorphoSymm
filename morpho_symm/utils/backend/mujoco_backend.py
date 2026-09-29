@@ -137,6 +137,8 @@ class MujocoBackend(RenderBackend):
                 mujoco.mjv_initGeom(geom, mujoco.mjtGeom.mjGEOM_ARROW, np.array([radius, radius, np.linalg.norm(vector)]),
                                     origin, _rotation_z_to(vector).flatten(), np.array(rgba))
                 mujoco.mjv_connector(geom, mujoco.mjtGeom.mjGEOM_ARROW, radius, origin, origin + vector)
+            if kind == "box" and min(rgba[:3]) >= 0.99 and rgba[3] == 1.0:  # white floor: unlit, else shading greys it
+                geom.emission = 1.0
             geom.category = mujoco.mjtCatBit.mjCAT_DECOR
             geom.segid, geom.objid = -1, -1
 
@@ -206,14 +208,17 @@ class MujocoBackend(RenderBackend):
                 model.light_ambient[light], model.light_diffuse[light], model.light_specular[light] = 0.0, 0.6, 0.3
             viewer.opt.geomgroup[:] = 0  # hide the viewer's own copy; user_scn holds all posed copies
             option, scene = mujoco.MjvOption(), viewer.user_scn
-            while viewer.is_running():
-                cam = viewer.cam
-                pose = CameraSpec(distance=cam.distance, yaw=cam.azimuth - 90.0, pitch=cam.elevation, target=tuple(cam.lookat))
-                scene.ngeom = scene.nlight = 0
-                self._fill_scene(scene, option)
-                self._add_backdrop_and_light(scene, *orbit_camera_pose(pose))
-                viewer.sync()
-                time.sleep(1 / 60)
+            try:
+                while viewer.is_running():
+                    cam = viewer.cam
+                    pose = CameraSpec(distance=cam.distance, yaw=cam.azimuth - 90.0, pitch=cam.elevation, target=tuple(cam.lookat))
+                    scene.ngeom = scene.nlight = 0
+                    self._fill_scene(scene, option)
+                    self._add_backdrop_and_light(scene, *orbit_camera_pose(pose))
+                    viewer.sync()
+                    time.sleep(1 / 60)
+            except KeyboardInterrupt:  # Ctrl+C in the terminal closes the viewer quietly
+                pass
 
     def close(self) -> None:
         self._renderers.clear()

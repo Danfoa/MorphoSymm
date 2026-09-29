@@ -58,6 +58,7 @@ class MeshcatBackend(RenderBackend):
         self.vis["/Axes"].set_property("visible", False)
         self._set_lights()
         self._wrapper: Any | None = None  # pinocchio RobotWrapper (models + visual geometry) shared by the copies
+        self._robots: list[Robot] = []
         self._roots: list[str] = []  # one Meshcat root node per robot copy
         self._count = 0  # decoration counter, used to name nodes
         self._opened = False
@@ -68,10 +69,10 @@ class MeshcatBackend(RenderBackend):
         Meshcat's default rig is an ambient light, two point lights and a directional "FillLight" placed at
         (-10, -10, 0), which the wrapper transform below moves overhead (the light object keeps its own offset).
         """
-        self.vis["/Lights/AmbientLight/<object>"].set_property("intensity", 0.55)  # headlight ambient + diffuse
+        self.vis["/Lights/AmbientLight/<object>"].set_property("intensity", 0.4)  # headlight ambient + diffuse
         for name in ("PointLightNegativeX", "PointLightPositiveX"):
             self.vis[f"/Lights/{name}/<object>"].set_property("intensity", 0.0)
-        self.vis["/Lights/FillLight/<object>"].set_property("intensity", 0.6)  # overhead, diffuse 0.6
+        self.vis["/Lights/FillLight/<object>"].set_property("intensity", 0.5)  # overhead, diffuse 0.6
         self.vis["/Lights/FillLight"].set_transform(mtf.translation_matrix([10.0, 10.0, 5.0]))
         self.vis["/Lights/FillLight/<object>"].set_property("castShadow", False)
 
@@ -104,14 +105,22 @@ class MeshcatBackend(RenderBackend):
         root_name = f"robot_{len(self._roots)}"
         viz = MeshcatVisualizer(model, wrapper.collision_model, visual_model)
         viz.initViewer(viewer=self.vis, open=False)
-        viz.loadViewerModel(rootNodeName=root_name)
-        robot.handle = {"viz": viz, "root": root_name, "owner": owner, "visual_model": visual_model}
+        # Meshes are sent to the browser only once the scene is complete (_flush): tinting would otherwise resend them.
+        robot.handle = {"viz": viz, "root": root_name, "owner": owner, "visual_model": visual_model, "loaded": False,
+                        "q": None, "pose": np.eye(4)}
         self._roots.append(root_name)
+        self._robots.append(robot)
+
+    def _apply_state(self, handle: dict) -> None:
+        if handle["q"] is not None:
+            handle["viz"].display(handle["q"])
+        self.vis[handle["root"]].set_transform(handle["pose"])
 
     def set_state(self, robot: Robot, q_model: np.ndarray, base_pose: np.ndarray) -> None:
         handle = robot.handle
-        handle["viz"].display(np.asarray(q_model, dtype=float))
-        self.vis[handle["root"]].set_transform(np.asarray(base_pose, dtype=float))
+        handle["q"], handle["pose"] = np.asarray(q_model, dtype=float), np.asarray(base_pose, dtype=float)
+        if handle["loaded"]:
+            self._apply_state(handle)
 
     def set_colors(self, robot: Robot, colors: dict[str, RGBA], base_color: RGBA) -> None:
         handle = robot.handle
@@ -120,9 +129,19 @@ class MeshcatBackend(RenderBackend):
             rgba = base_color if owner < 0 else by_index[owner]
             geom.meshColor = np.array(rgba, dtype=float)
             geom.overrideMaterial = True
+        if handle["loaded"]:
+            self._load(handle)
+
+    def _load(self, handle: dict) -> None:
         handle["viz"].loadViewerModel(rootNodeName=handle["root"])
-        self.vis[handle["root"]].set_transform(robot.base_pose)
-        handle["viz"].display(robot.ref.set_joints(robot.ref.nominal, robot.q_js))
+        handle["loaded"] = True
+        self._apply_state(handle)
+
+    def _flush(self) -> None:
+        """Send every robot that is not in the browser yet (once, with its final colors and state)."""
+        for robot in self._robots:
+            if not robot.handle["loaded"]:
+                self._load(robot.handle)
 
     # -- decorations ---------------------------------------------------------------------------------------------
     def _node(self, kind: str) -> Any:
@@ -131,13 +150,13 @@ class MeshcatBackend(RenderBackend):
 
     def draw_arrow(self, origin: np.ndarray, vector: np.ndarray, rgba: RGBA, radius: float) -> None:
         length = float(np.linalg.norm(vector))
-        head = min(0.3 * length, 4.0 * radius)
+        head = min(0.3 * length, 6.0 * radius)
         R = _rotation_y_to(vector)
         direction = vector / length
         node, material = self._node("arrow"), _material(rgba)
         node["shaft"].set_object(mg.Cylinder(length - head, radius, radius), material)
         node["shaft"].set_transform(_transform(origin + direction * (length - head) / 2, R))
-        node["head"].set_object(mg.Cylinder(head, 0.0, 2.0 * radius), material)  # cone: radiusTop=0
+        node["head"].set_object(mg.Cylinder(head, radiusTop=0.0, radiusBottom=2.5 * radius), material)  # cone, tip along +y
         node["head"].set_transform(_transform(origin + direction * (length - head / 2), R))
 
     def draw_sphere(self, position: np.ndarray, radius: float, rgba: RGBA) -> None:
@@ -147,7 +166,10 @@ class MeshcatBackend(RenderBackend):
 
     def draw_box(self, position: np.ndarray, rotation: np.ndarray, half_extents: np.ndarray, rgba: RGBA) -> None:
         node = self._node("box")
-        node.set_object(mg.Box(2.0 * np.asarray(half_extents)), _material(rgba))
+        white = min(rgba[:3]) >= 0.99 and rgba[3] == 1.0
+        # The white floor is drawn unlit and light grey: on the white browser background pure white would be invisible.
+        material = mg.MeshBasicMaterial(color=_hex((0.93, 0.93, 0.93, 1.0))) if white else _material(rgba)
+        node.set_object(mg.Box(2.0 * np.asarray(half_extents)), material)
         node.set_transform(_transform(np.asarray(position), np.asarray(rotation)))
 
     # -- rendering -----------------------------------------------------------------------------------------------
@@ -158,13 +180,22 @@ class MeshcatBackend(RenderBackend):
             self._opened = True
 
     def _set_camera(self, camera: CameraSpec) -> None:
-        """Pose the default camera. Its frame has +y as viewing direction and +z up; the viewer orbits about the origin."""
-        position, forward, up = orbit_camera_pose(camera)
-        self.vis["/Cameras/default"].set_transform(_transform(position, np.column_stack((np.cross(forward, up), forward, up))))
+        """Pose the default camera so that the browser's orbit controls pivot about ``camera.target``.
+
+        Meshcat's OrbitControls always look at, and orbit around, the origin of the ``/Cameras/default`` frame: setting
+        only the camera transform is overwritten by the first mouse interaction (the view jumps to look at the world
+        origin). Hence the target goes in the ``default`` frame and the camera offset in its z-up ``rotated`` child,
+        whose local axes are (x, z, -y) of the world offset.
+        """
+        position, _forward, _up = orbit_camera_pose(camera)
+        ox, oy, oz = position - np.asarray(camera.target, dtype=float)
+        self.vis["/Cameras/default"].set_transform(mtf.translation_matrix(camera.target))
+        self.vis["/Cameras/default/rotated/<object>"].set_property("position", [ox, oz, -oy])
         self.vis["/Cameras/default/rotated/<object>"].set_property("fov", camera.fov)
 
     def render(self, camera: CameraSpec) -> np.ndarray:
         """Capture the browser canvas (its size is the window's; it is resampled to the requested size)."""
+        self._flush()
         self._open_browser()
         self._set_camera(camera)
         time.sleep(0.5)  # let the browser apply the camera before the canvas is captured
@@ -174,9 +205,10 @@ class MeshcatBackend(RenderBackend):
         return np.asarray(image.convert("RGB")).copy()
 
     def run_interactive(self, camera: CameraSpec) -> None:
+        self._flush()
         self._set_camera(camera)
-        self.vis.open()
         print(f"Meshcat viewer at {self.vis.url()} (Ctrl+C to quit)")
+        self.vis.open()
         try:
             while True:
                 time.sleep(1.0)
@@ -184,4 +216,7 @@ class MeshcatBackend(RenderBackend):
             pass
 
     def close(self) -> None:
-        self.vis.close()
+        try:
+            self.vis.close()
+        except Exception:  # the server or browser may already be gone
+            pass

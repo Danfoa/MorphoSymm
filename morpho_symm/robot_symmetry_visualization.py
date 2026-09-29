@@ -39,7 +39,13 @@ END_EFFECTORS: dict[str, dict[str, tuple[str, ...]]] = {
     "go1": {"mujoco": _QUADRUPED},
     "go2": {"mujoco": _QUADRUPED},
     "g1": {"mujoco": ("left_ankle_roll_link", "right_ankle_roll_link")},
-    "tiago_dual": {"mujoco": ("wheel_front_right_link", "wheel_front_left_link", "wheel_rear_right_link", "wheel_rear_left_link")},
+    "tiago_dual": {
+        "mujoco": ("wheel_front_right_link", "wheel_front_left_link", "wheel_rear_right_link", "wheel_rear_left_link")
+    },
+    "atlas": {"simple": ("l_foot", "r_foot")},
+    "cassie": {"simple": ("leftfoot", "rightfoot")},
+    "ergocub": {"simple": ("l_sole", "r_sole")},
+    "upkie": {"simple": ("left_contact", "right_contact")},
     "iiwa": {"mujoco": ("link7",)},
     "ur5": {"mujoco": ("wrist_3_link",)},
     "ur10": {"mujoco": ("wrist_3_link",)},
@@ -64,6 +70,12 @@ def _isometry_axes(reps, group):
     return unique(normals), unique(axes)
 
 
+BACKEND_INFO = {
+    "mujoco": ("MuJoCo (MJCF model)", "MuJoCo passive viewer"),
+    "meshcat": ("Pinocchio (URDF model)", "Meshcat (browser)"),
+}
+
+
 def default_backend(robot_id: str) -> str:
     """MuJoCo when the catalogue has an MJCF for the robot, Meshcat (Pinocchio + URDF) otherwise."""
     spec = load_robot_spec(robot_id.lower()) or {}
@@ -75,9 +87,9 @@ def visualize(
     group: str | None,
     backend: str | None = None,
     *,
-    gui: bool = False,
-    seed: int = 0,
-    angle_sweep: float = 0.55,
+    gui: bool = True,
+    seed: int | None = None,
+    angle_sweep: float = 30.0,
     make_gif: bool = False,
     make_imgs: bool = False,
     out_dir: pathlib.Path = pathlib.Path("outputs/symmetry_visualization"),
@@ -85,8 +97,16 @@ def visualize(
     width: int = 812,
     **sim_kwargs,
 ) -> list[pathlib.Path]:
+    seed = np.random.SeedSequence().entropy % 2**32 if seed is None else seed  # new random state every run
+    print(f"Random joint state seed: {seed} (pass --seed {seed} to reproduce).")
     rng = np.random.default_rng(seed)
+    chosen = backend
     backend = backend or default_backend(robot_id)
+    simulator, renderer = BACKEND_INFO["mujoco" if backend == "mujoco" else "meshcat"]
+    print(
+        f"Robot '{robot_id}': simulator = {simulator}, visualization backend = {renderer}"
+        f"{' (chosen by default: MJCF ' + ('available' if backend == 'mujoco' else 'not available, URDF only') + ')' if chosen is None else ''}."
+    )
     reps = load_robot_symmetry(robot_id, group=group)  # no simulator needed for the representations
     G = reps["Q_js"].group
     rep_Q, rep_TQ, rep_E3, rep_R3, rep_R3p = (reps[k] for k in ("Q_js", "TqQ_js", "E3", "R3", "R3_pseudo"))
@@ -104,20 +124,20 @@ def visualize(
     r_B[2] = 1.5 * L
     XB = np.eye(4)
     XB[:3, 3] = r_B
-    q_js = viz.sample_joint_state(robot, rng, angle_sweep)
+    q_js = viz.sample_joint_state(robot, rng, np.radians(angle_sweep))
     v_js = rng.normal(size=q_js.size)
 
     # Data whose symmetric versions are drawn: CoM momentum h = [l (polar), k (axial)] and two contact forces.
     h = np.array([0.1, 0.1, 0.0, 0.0, -0.2, -0.2])
     viz.set_robot_state(scene, robot, q_js, XB)
     com = viz.get_center_of_mass(robot) + XB[:3, :3] @ np.array([L, L, 0.05])
-    frames = END_EFFECTORS.get(robot_id, {}).get(backend)
+    frames = END_EFFECTORS.get(robot_id, {}).get("mujoco" if backend == "mujoco" else "simple")  # meshcat = simple
     contacts = viz.get_frame_positions(robot, frames) if frames else viz.get_contact_candidates(robot, count=4)
     pick = rng.choice(len(contacts), size=min(2, len(contacts)), replace=False)
     manipulator = robot_id in MANIPULATORS
     if manipulator:  # force on the tool, mostly along the upward z axis
         points = [contacts[i] for i in pick]
-        forces = [np.array([rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 1.0]) for _ in pick]
+        forces = [np.array([rng.uniform(-1.0, 1.0), rng.uniform(-1.0, 1.0), 1.0]) for _ in pick]
         surfaces = []
     else:  # ground contacts with a horizontal surface whose normal is the upward z axis
         points = [contacts[i] - np.array([0, 0, 0.03]) for i in pick]
@@ -157,7 +177,10 @@ def visualize(
         viz.draw_vector(scene, np.zeros(3), axis, (*axis, 1.0), length=0.1 * offset)
 
     if gui:
-        viz.show(scene, viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, target=(0.0, 0.0, 0.5 * L), width=1000, height=800))
+        viz.show(
+            scene,
+            viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, target=(0.0, 0.0, 0.5 * L), width=1000, height=800),
+        )
     written = []
     name = f"{robot_id}-{G.name.replace(' ', '')}-{backend}"
     common = dict(target=(0.0, 0.0, 0.5 * L), width=width, height=width)
@@ -168,8 +191,10 @@ def visualize(
         frames = viz.render_orbit(scene, distance=offset * 6, frames=4, pitch_sin_amplitude=0, **common)
         written += viz.save_frames(frames, out_dir / name)
     elif not gui:
-        image = viz.render_view(scene, viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, width=width, height=width,
-                                                       target=common["target"]))
+        image = viz.render_view(
+            scene,
+            viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, width=width, height=width, target=common["target"]),
+        )
         written += viz.save_frames([image], out_dir / name)
     scene.backend.close()
     for path in written:
@@ -181,20 +206,47 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--robot", default="solo", help="catalogue robot id")
     parser.add_argument("--group", default=None, help="(sub)group, e.g. K4 or C2; default: the robot's full group")
-    parser.add_argument("--backend", default=None, choices=["mujoco", "simple", "meshcat"],
-                        help="default: mujoco if the robot has an MJCF, else meshcat (URDF via Pinocchio, in the browser)")
-    parser.add_argument("--gui", action="store_true", help="open the simulator's interactive viewer")
+    parser.add_argument(
+        "--backend",
+        default=None,
+        choices=["mujoco", "simple", "meshcat"],
+        help="default: mujoco if the robot has an MJCF, else meshcat (URDF via Pinocchio, in the browser)",
+    )
+    parser.add_argument(
+        "--gui",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="open the simulator's interactive viewer (default); --no-gui saves an image instead",
+    )
     parser.add_argument("--make-gif", action="store_true", help="render an orbiting GIF")
     parser.add_argument("--make-imgs", action="store_true", help="render a few still views")
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--angle-sweep", type=float, default=0.55, help="half-range of the random joint positions")
+    parser.add_argument("--seed", type=int, default=None, help="default: random on every run")
+    parser.add_argument(
+        "--angle-sweep",
+        type=float,
+        default=30.0,
+        help="half-range in degrees of the random joint positions around zero",
+    )
     parser.add_argument("--no-tint", action="store_true", help="keep the model's own colors")
     parser.add_argument("--width", type=int, default=812)
     parser.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("outputs/symmetry_visualization"))
     args = parser.parse_args(argv)
-    visualize(args.robot, args.group, args.backend, gui=args.gui, seed=args.seed, angle_sweep=args.angle_sweep,
-              make_gif=args.make_gif, make_imgs=args.make_imgs, out_dir=args.out_dir, tint=not args.no_tint,
-              width=args.width)
+    try:
+        visualize(
+            args.robot,
+            args.group,
+            args.backend,
+            gui=args.gui,
+            seed=args.seed,
+            angle_sweep=args.angle_sweep,
+            make_gif=args.make_gif,
+            make_imgs=args.make_imgs,
+            out_dir=args.out_dir,
+            tint=not args.no_tint,
+            width=args.width,
+        )
+    except KeyboardInterrupt:  # Ctrl+C: exit quietly
+        print("\nInterrupted.")
 
 
 if __name__ == "__main__":

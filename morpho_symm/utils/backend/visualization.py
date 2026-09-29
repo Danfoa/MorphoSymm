@@ -41,7 +41,7 @@ __all__ = [
     "show",
 ]
 
-FLOOR_GRAY = 0.93  # light grey surface with thin black grid lines, as in the gym-quadruped scenes
+FLOOR_GRAY = 1.0  # white surface with thin black grid lines
 
 
 @dataclass
@@ -132,8 +132,9 @@ def tint_robot(scene: Scene, robot: Robot, alpha: float = 1.0) -> None:
 
 
 # -- kinematic queries (simulator-independent: they go through the robot's reference model) -------------------------
-def sample_joint_state(robot: Robot, rng: np.random.Generator, angle_sweep: float = 0.55) -> np.ndarray:
-    """Random canonical joint positions, within +-``angle_sweep`` and the joint limits."""
+def sample_joint_state(robot: Robot, rng: np.random.Generator, angle_sweep: float = np.radians(15.0)) -> np.ndarray:
+    """Random canonical joint positions around the zero configuration: uniform in +-``angle_sweep`` (radians),
+    intersected with the joint limits."""
     values = []
     for slot in robot.ref.joints:
         low, high = max(slot.span[0], -angle_sweep), min(slot.span[1], angle_sweep)
@@ -182,7 +183,7 @@ def draw_vector(scene: Scene, origin: np.ndarray, vector: np.ndarray, color: RGB
     if norm < 1e-9:
         return
     length = norm if length is None else length
-    scene.backend.draw_arrow(np.asarray(origin, float), vector / norm * length, color, radius=max(0.008, 0.05 * length))
+    scene.backend.draw_arrow(np.asarray(origin, float), vector / norm * length, color, radius=max(0.004, 0.05 * length))
 
 
 def draw_sphere(scene: Scene, position: np.ndarray, radius: float, color: RGBA) -> None:
@@ -199,18 +200,26 @@ def _frame_with_z(normal: np.ndarray) -> np.ndarray:
 
 def draw_plane(scene: Scene, normal: np.ndarray, position: np.ndarray, color: RGBA, half_size: float) -> None:
     """Draw a thin square patch centred at ``position`` and orthogonal to ``normal``."""
-    scene.backend.draw_box(np.asarray(position, float), _frame_with_z(normal), np.array([half_size, half_size, 0.004]), color)
+    scene.backend.draw_box(
+        np.asarray(position, float), _frame_with_z(normal), np.array([half_size, half_size, 0.004]), color
+    )
 
 
 def draw_floor(scene: Scene, half_size: float = 4.0, spacing: float = 0.5, height: float = 0.0) -> None:
-    """Light grey floor with a thin black grid, drawn identically by every backend."""
+    """White floor with a thin black grid, drawn identically by every backend."""
     gray = (FLOOR_GRAY, FLOOR_GRAY, FLOOR_GRAY, 1.0)
     thickness = 0.004
-    scene.backend.draw_box(np.array([0.0, 0.0, height - thickness]), np.eye(3), np.array([half_size, half_size, thickness]), gray)
+    scene.backend.draw_box(
+        np.array([0.0, 0.0, height - thickness]), np.eye(3), np.array([half_size, half_size, thickness]), gray
+    )
     line, ticks = (0.0, 0.0, 0.0, 1.0), np.arange(-half_size, half_size + 1e-9, spacing)
     for t in ticks:
-        scene.backend.draw_box(np.array([t, 0.0, height + 0.0005]), np.eye(3), np.array([0.004, half_size, 0.0005]), line)
-        scene.backend.draw_box(np.array([0.0, t, height + 0.0005]), np.eye(3), np.array([half_size, 0.004, 0.0005]), line)
+        scene.backend.draw_box(
+            np.array([t, 0.0, height + 0.0005]), np.eye(3), np.array([0.004, half_size, 0.0005]), line
+        )
+        scene.backend.draw_box(
+            np.array([0.0, t, height + 0.0005]), np.eye(3), np.array([half_size, 0.004, 0.0005]), line
+        )
 
 
 # -- rendering -------------------------------------------------------------------------------------------------------
@@ -253,7 +262,9 @@ def render_orbit(
     return images
 
 
-def save_frames(frames: list[np.ndarray], path: str | pathlib.Path, *, gif_fps: int | None = None) -> list[pathlib.Path]:
+def save_frames(
+    frames: list[np.ndarray], path: str | pathlib.Path, *, gif_fps: int | None = None
+) -> list[pathlib.Path]:
     """Write frames as PNGs (``path`` is a stem) or, with ``gif_fps``, as a single GIF at ``path``.gif."""
     import imageio.v2 as imageio
 
