@@ -1,190 +1,191 @@
-import os
+"""Visualize the effect of a robot's symmetry transformations on its state and on measurements.
+
+For every element g of the symmetry group the script draws a copy of the robot in the symmetric configuration
+(g . q_js, and base pose E3(g) X_B E3(g)^T) together with symmetric proprioceptive and exteroceptive data:
+the CoM linear/angular momentum (a polar vector and an axial vector), contact forces and the contact surfaces.
+
+The script is simulator-agnostic: it only calls ``morpho_symm.utils.backend.visualization`` and the robot
+representations, never a simulator object. The simulator is only used as a static renderer.
+
+    python -m morpho_symm.robot_symmetry_visualization --robot anymal_c --group K4 --backend mujoco
+"""
+
+from __future__ import annotations
+
+import argparse
 import pathlib
-import time
 
-import hydra
 import numpy as np
-from omegaconf import DictConfig
-from scipy.spatial.transform import Rotation
-from utils.pybullet_visual_utils import (
-    change_robot_appearance,
-    display_robots_and_vectors,
-    get_mock_ground_reaction_forces,
-    render_orbiting_animation,
-)
-from utils.robot_utils import load_symmetric_system
 
-import morpho_symm
-from morpho_symm.utils.pybullet_visual_utils import configure_bullet_simulation
+from morpho_symm import load_robot_symmetry
+from morpho_symm.utils.backend import visualization as viz
 
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+MOMENTUM_COLORS = ((1.0, 0.6, 0.0, 1.0), (0.533, 0.8, 0.0, 1.0))  # linear (polar), angular (axial)
+FORCE_COLOR = (0.59, 0.153, 0.51, 1.0)
+PLANE_COLORS = ((0.9, 0.9, 1.0, 0.18), (1.0, 0.9, 0.9, 0.18), (0.9, 1.0, 0.9, 0.18))
+SURFACE_COLOR = (0.45, 0.55, 0.58, 0.6)
 
 
-@hydra.main(config_path="cfg/", config_name="config_visualization", version_base="1.3")
-def main(cfg: DictConfig):
-    """Visualize the effect of DMSs transformations in 3D animation.
+# Bookkeeping of the end-effector frames used to place contact forces, by robot and simulator. Names are those of the
+# model bodies (MuJoCo) / frames (Pinocchio) and depend on the URDF/MJCF. A body's point is its foot/attachment site
+# or sphere geom when it has one. Robots that are not listed fall back to their well-separated leaf links.
+_QUADRUPED = ("FL_calf", "FR_calf", "RL_calf", "RR_calf")
+END_EFFECTORS: dict[str, dict[str, tuple[str, ...]]] = {
+    "anymal_b": {"mujoco": ("LF_SHANK", "RF_SHANK", "LH_SHANK", "RH_SHANK")},
+    "anymal_c": {"mujoco": ("LF_SHANK", "RF_SHANK", "LH_SHANK", "RH_SHANK")},
+    "a1": {"mujoco": _QUADRUPED},
+    "aliengo": {"mujoco": _QUADRUPED},
+    "go1": {"mujoco": _QUADRUPED},
+    "go2": {"mujoco": _QUADRUPED},
+    "g1": {"mujoco": ("left_ankle_roll_link", "right_ankle_roll_link")},
+    "tiago_dual": {"mujoco": ("wheel_front_right_link", "wheel_front_left_link", "wheel_rear_right_link", "wheel_rear_left_link")},
+    "iiwa": {"mujoco": ("link7",)},
+    "ur5": {"mujoco": ("wrist_3_link",)},
+    "ur10": {"mujoco": ("wrist_3_link",)},
+}
+# Fixed-base manipulators do not touch the ground: no contact surface, the force acts on the tool along +z.
+MANIPULATORS = {"iiwa", "ur3", "ur5", "ur10"}
 
-    This script visualizes the DMSs transformations on robot state and on proprioceptive and exteroceptive measurements.
-    """
-    cfg.robot.seed = cfg.robot.seed if cfg.robot.seed >= 0 else np.random.randint(0, 1000)
-    np.random.seed(cfg.robot.seed)
-    # Get robot instance, along with representations of the symmetry group on the Euclidean space (in which the robot
-    # base B evolves in) and Joint Space (in which the internal configuration of the robot evolves in).
-    robot, G = load_symmetric_system(robot_cfg=cfg.robot, debug=cfg.debug_joints)
 
-    # Get the group representations of joint-state space, and Euclidean space.
-    rep_QJ = G.representations["Q_js"]  # rep_QJ(g) is a permutation matrix ∈ R^nqj
-    rep_TqQJ = G.representations["TqQ_js"]  # rep_TqQJ(g) is a permutation matrix ∈ R^nvj
-    rep_Ed = G.representations["E3"]  # rep_Ed(g) is a homogenous transformation matrix ∈ R^(3+1)x(3+1)
-    rep_Rd = G.representations["R3"]  # rep_Rd(g) is an orthogonal matrix ∈ R^3x3
-    rep_Rd_pseudo = G.representations["R3_pseudo"]  # rep_Rd_pseudo(g) is an orthogonal matrix ∈ R^3x3
+def _isometry_axes(reps, group):
+    """Mirror-plane normals and rotation axes of the group's Euclidean action R3."""
+    normals, axes = [], []
+    for g in group.elements[1:]:
+        R = np.asarray(reps["R3"](g), dtype=float)
+        if np.isclose(np.linalg.det(R), -1) and np.isclose(np.trace(R), 1):  # reflection: R = I - 2 n n^T
+            n = (np.eye(3) - R)[:, np.argmax(np.linalg.norm(np.eye(3) - R, axis=0))]
+            normals.append(n / np.linalg.norm(n))
+        elif np.isclose(np.linalg.det(R), 1) and not np.allclose(R, np.eye(3)):  # rotation: axis of R - R^T
+            a = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+            if np.linalg.norm(a) > 1e-9:
+                axes.append(a / np.linalg.norm(a))
+    unique = lambda vs: [v for i, v in enumerate(vs) if not any(np.allclose(np.abs(v), np.abs(w)) for w in vs[:i])]
+    return unique(normals), unique(axes)
 
-    # Configuration of the 3D visualization -------------------------------------------------------------------------
-    # Not really relevant to understand.
-    offset = max(0.2, 1.8 * cfg.robot.hip_height)  # Offset between robot base and reflection planes.
-    pb = configure_bullet_simulation(gui=cfg.gui, debug=cfg.debug_joints)  # Load pybullet environment
-    robot.configure_bullet_simulation(pb, world=None)  # Load robot in pybullet environment
-    change_robot_appearance(pb, robot, change_color=cfg.robot.tint_bodies)  # Add color and style to boring grey robots
 
-    # Get initial random configuration of the system
-    q, v = robot.get_init_config(random=True, angle_sweep=cfg.robot.angle_sweep, fix_base=cfg.robot.fix_base)
-    # q[7:] *= 0
-    rB0 = np.array([-offset if G.order() != 2 else 0, -offset] + [robot.hip_height * 1.5])
-    q[:3] = rB0  # Place base of the robot with some `offset` from origin.
-    robot.reset_state(q, v)  # Reset robot state in pybullet and pinocchio.
-    # --------------------------------------------------------------------------------------------------------------
+def visualize(
+    robot_id: str,
+    group: str | None,
+    backend: str = "mujoco",
+    *,
+    gui: bool = False,
+    seed: int = 0,
+    angle_sweep: float = 0.55,
+    make_gif: bool = False,
+    make_imgs: bool = False,
+    out_dir: pathlib.Path = pathlib.Path("outputs/symmetry_visualization"),
+    tint: bool = True,
+    width: int = 812,
+    **sim_kwargs,
+) -> list[pathlib.Path]:
+    rng = np.random.default_rng(seed)
+    reps = load_robot_symmetry(robot_id, group=group)  # no simulator needed for the representations
+    G = reps["Q_js"].group
+    rep_Q, rep_TQ, rep_E3, rep_R3, rep_R3p = (reps[k] for k in ("Q_js", "TqQ_js", "E3", "R3", "R3_pseudo"))
 
-    # NOTATION:
-    # We use the following code notation which tries to replicate as much as possible the notation of the paper:
-    # [Variable][Frame]_[reference frame of variable] e.g, RB_w : Rotation (R) of Base (B) in World (w) coordinates.
-    # For compactness the reference frame is omitted if variables are measured w.r.t (w) world frame.
-    # - `Ed`: Euclidean space of d dimensions
-    # - `QJ`: Joint Space of the robot
-    # - `TQJ`: Tangent space to the joint space.
-    # - `r`: Vector in `Ed` describing the position of a frame of the robot bodies. e.g. rB: Robot base position
-    # - `R`: SO3 matrix describing a rotation in E3. e.g. RB: Robot base orientation
-    # - `X`: Homogenous Matrix 4x4 transformation holding a rotation matrix and a translation X = [[R , r], [0, 1]]
+    scene = viz.create_scene(backend, gui=gui, **sim_kwargs)
+    robot = viz.load_robot(scene, robot_id)
+    L = viz.robot_scale(robot)  # characteristic length, used to lay out and scale the scene
+    offset = max(0.2, 1.8 * L)
+    normals, axes = _isometry_axes(reps, G)
 
-    # Get the robot's base configuration XB ∈ Ed as a homogenous transformation matrix.
-    XB = robot.get_base_configuration()
-    base_ori_euler_xyz = Rotation.from_matrix(XB[:3, :3]).as_euler("xyz", degrees=True)
+    # Place the base away from every mirror plane so that its images do not overlap.
+    horizontal = [n for n in normals if abs(n[2]) < 0.5]
+    direction = -sum(horizontal) if horizontal else -np.array([1.0, 1.0, 0.0])
+    r_B = offset * direction / max(np.linalg.norm(direction), 1e-9) * (1.0 if len(horizontal) < 2 else np.sqrt(2))
+    r_B[2] = 1.5 * L
+    XB = np.eye(4)
+    XB[:3, 3] = r_B
+    q_js = viz.sample_joint_state(robot, rng, angle_sweep)
+    v_js = rng.normal(size=q_js.size)
 
-    # Get joint space position and velocity coordinates  (q_js, v_js) | q_js ∈ QJ, dq_js ∈ TqQJ
-    q_js, v_js = robot.get_joint_space_state()
+    # Data whose symmetric versions are drawn: CoM momentum h = [l (polar), k (axial)] and two contact forces.
+    h = np.array([0.1, 0.1, 0.0, 0.0, -0.2, -0.2])
+    viz.set_robot_state(scene, robot, q_js, XB)
+    com = viz.get_center_of_mass(robot) + XB[:3, :3] @ np.array([L, L, 0.05])
+    frames = END_EFFECTORS.get(robot_id, {}).get(backend)
+    contacts = viz.get_frame_positions(robot, frames) if frames else viz.get_contact_candidates(robot, count=4)
+    pick = rng.choice(len(contacts), size=min(2, len(contacts)), replace=False)
+    manipulator = robot_id in MANIPULATORS
+    if manipulator:  # force on the tool, mostly along the upward z axis
+        points = [contacts[i] for i in pick]
+        forces = [np.array([rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 1.0]) for _ in pick]
+        surfaces = []
+    else:  # ground contacts with a horizontal surface whose normal is the upward z axis
+        points = [contacts[i] - np.array([0, 0, 0.03]) for i in pick]
+        surfaces = [np.eye(3) for _ in pick]
+        forces = [s[:, 2] + np.array([2 * rng.random() - 1, 2 * rng.random() - 1, rng.random()]) for s in surfaces]
+    forces = [f / np.linalg.norm(f) * 0.8 * L for f in forces]
 
-    # To visualize how the symmetries of the robotic system affect proprioceptive and exteroceptive measurements we use:
-    # - Proprioceptive: `hg_B` The center of mass linear and angular momentum of the robot, and `f1/2` contact forces
-    # - Exteroceptive: We will assume to have measurements of the terrain elevation and orientation.
-    # Consider the robot Center of Mass (CoM) momentum in base `B` coordinates. A vector and a pseudo-vector.
-    hg_B = np.array([0.1, 0.1, 0.0, -0.0, -0.2, -0.2])  # Set to fix value for visualization.
-    # The representation for the linear `l` and angular `k` components  of Center of Mass (CoM) momentum `h=[l,k]` is:
-    rep_h = rep_Rd + rep_Rd_pseudo  # Additions of representations amounts to block-diagonal matrix concatenation.
+    # Orbits: one entry per group element g, every quantity transformed with the matching representation.
+    for g in G.elements:
+        is_identity = g == G.identity
+        instance = robot if is_identity else viz.spawn_robot_copy(scene, robot)
+        if tint:
+            viz.tint_robot(scene, instance)
+        E = np.asarray(rep_E3(g), dtype=float)  # homogeneous transformation of the Euclidean space
+        R, Rp = np.asarray(rep_R3(g), dtype=float), np.asarray(rep_R3p(g), dtype=float)
+        gq_js, _gv_js = np.asarray(rep_Q(g)) @ q_js, np.asarray(rep_TQ(g)) @ v_js
+        viz.set_robot_state(scene, instance, gq_js, E @ XB @ E.T)
 
-    # Define mock surface orientations `Rf_w`, force contact points `rf_w` and contact forces `f_w`
-    Rf1, Rf2, f1, f2, rf1, rf2 = get_mock_ground_reaction_forces(pb, robot, cfg.robot)
+        gcom = (E @ np.append(com, 1.0))[:3]
+        viz.draw_sphere(scene, gcom, 0.05 * L, (0.04, 0.04, 0.04, 1.0))
+        for vec, color in zip((R @ h[:3], Rp @ h[3:]), MOMENTUM_COLORS):
+            viz.draw_vector(scene, gcom, vec, color, length=0.6 * L)
+        for index, (point, force) in enumerate(zip(points, forces)):
+            gpoint = (E @ np.append(point, 1.0))[:3]
+            viz.draw_vector(scene, gpoint, R @ force, FORCE_COLOR)
+            if not manipulator:
+                viz.draw_plane(scene, (R @ surfaces[index] @ R.T)[:, 2], gpoint, SURFACE_COLOR, half_size=0.2 * L)
 
-    # Main part of the script. =======================================================================================
-    # Start by defining the dict representing the orbits of all the proprioceptive and exteroceptive measurements
-    # An orbit is all unique symmetric states of a variable G·z = {g·z | g in G}
-    e = G.identity  # Identity element of the group
-    orbit_q_js, orbit_v_js = {e: q_js}, {e: v_js}
-    orbit_hg_B, orbit_XB_w = {e: hg_B}, {e: XB}
-    orbit_f1, orbit_f2, orbit_rf1, orbit_rf2 = (
-        {e: f1},
-        {e: f2},
-        {e: rf1},
-        {e: rf2},
-    )
-    orbit_Rf1, orbit_Rf2 = {e: Rf1}, {e: Rf2}
-    orbit_ori_euler_xyz = {e: base_ori_euler_xyz}
-    # For each symmetry action g ∈ G, we get the representations of the action in the relevant vector spaces to
-    # compute the symmetric states of robot configuration and measurements.
-    for g in G.elements[1:]:
-        # Get symmetric joint-space state (g.q_js, g.v_js), and CoM momentum g·h=[g·l, g·k] ---------------------------
-        # gx_w, gh_B = (rep_x(g) @ x).astype(x.dtype), (rep_h(g) @ hg_B).astype(hg_B.dtype)
-        orbit_q_js[g], orbit_v_js[g] = rep_QJ(g) @ q_js, rep_TqQJ(g) @ v_js
-        orbit_hg_B[g] = rep_h(g) @ hg_B
+    # Symmetry elements of the group: mirror planes and rotation axes through the origin.
+    if not any(abs(n[2]) > 0.5 for n in normals):
+        viz.draw_floor(scene, half_size=3.0 * offset, spacing=0.5 * offset)
+    for n, color in zip(normals, PLANE_COLORS * 3):
+        viz.draw_plane(scene, n, np.zeros(3), color, half_size=1.2 * offset)
+    for a in axes:
+        viz.draw_vector(scene, -a * offset, a, (0.2, 0.2, 0.2, 1.0), length=2 * offset)
+    for axis in np.eye(3):  # world frame
+        viz.draw_vector(scene, np.zeros(3), axis, (*axis, 1.0), length=0.1 * offset)
 
-        # Compute new robot base configuration -----------------------------------------------------------------------
-        # gXB_w = rep_Ed(g) @ RB_w @ np.linalg.inv(rep_Ed(g))
-        gXB = rep_Ed(g) @ XB @ rep_Ed(g).T
-        orbit_XB_w[g] = gXB  # Add new robot base configuration (homogenous matrix) to the orbit of base configs.
-        orbit_ori_euler_xyz[g] = Rotation.from_matrix(gXB[:3, :3]).as_euler("xyz", degrees=True)
+    if gui:
+        viz.show(scene, viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, target=(0.0, 0.0, 0.5 * L), width=1000, height=800))
+    written = []
+    name = f"{robot_id}-{G.name.replace(' ', '')}-{backend}"
+    common = dict(target=(0.0, 0.0, 0.5 * L), width=width, height=width)
+    if make_gif:
+        frames = viz.render_orbit(scene, distance=offset * 5, frames=90, shadows=False, **common)
+        written += viz.save_frames(frames, out_dir / f"{name}-symmetries", gif_fps=15)
+    elif make_imgs:
+        frames = viz.render_orbit(scene, distance=offset * 6, frames=4, pitch_sin_amplitude=0, **common)
+        written += viz.save_frames(frames, out_dir / name)
+    elif not gui:
+        image = viz.render_view(scene, viz.CameraSpec(distance=offset * 5, yaw=35, pitch=-25, width=width, height=width,
+                                                       target=common["target"]))
+        written += viz.save_frames([image], out_dir / name)
+    scene.backend.close()
+    for path in written:
+        print(f"Saved {path}")
+    return written
 
-        # Use symmetry representations to get symmetric versions of Euclidean vectors, representing measurements of data
-        orbit_f1[g], orbit_f2[g] = rep_Rd(g) @ f1, rep_Rd(g) @ f2
-        orbit_rf1[g] = (rep_Ed(g) @ np.concatenate((rf1, np.ones(1))))[:3]  # using homogenous coordinates
-        orbit_rf2[g] = (rep_Ed(g) @ np.concatenate((rf2, np.ones(1))))[:3]
 
-        # Apply transformations to the terrain elevation estimations/measurements
-        orbit_Rf1[g] = rep_Rd(g) @ Rf1 @ rep_Rd(g).T
-        orbit_Rf2[g] = rep_Rd(g) @ Rf2 @ rep_Rd(g).T
-
-    # Visualization of orbits of robot states and of data ==========================================================
-    # Use Ctrl and mouse-click+drag to rotate the 3D environment.
-    display_robots_and_vectors(
-        pb,
-        robot,
-        group=G,
-        base_confs=orbit_XB_w,
-        orbit_q_js=orbit_q_js,
-        orbit_v_js=orbit_v_js,
-        orbit_com_momentum=orbit_hg_B,
-        forces=[orbit_f1, orbit_f2],
-        forces_points=[orbit_rf1, orbit_rf2],
-        surface_normals=[orbit_Rf1, orbit_Rf2],
-        tint=cfg.robot.tint_bodies,
-        draw_floor=cfg.robot.draw_floor,
-    )
-
-    root_path = pathlib.Path(morpho_symm.__file__).parents[1].absolute()
-    if cfg.make_gif:
-        # To get the optimal visualization you might need to play a bit with the rendering parameters for each robot.
-        # this params seem to work mostly ok for all.
-        cam_distance = offset * 5
-        cam_target_pose = [0, 0, 0]
-        save_path = root_path / "docs/static/animations"
-        save_path.mkdir(exist_ok=True)
-        render_orbiting_animation(
-            pb,
-            cam_target_pose=cam_target_pose,
-            cam_distance=cam_distance,
-            save_path=save_path,
-            anim_time=10,
-            fps=15,
-            periods=1,
-            init_roll_pitch_yaw=(0, 35, 0),
-            invert_roll="dh" in cfg.robot.group_label.lower(),
-            pitch_sin_amplitude=20,
-            file_name=f"{robot.name}-{G.name}-symmetries_anim_static",
-            gen_gif=True,
-            gen_imgs=False,
-        )
-        print("Done enjoy your gif :). I hope you learned something new")
-    elif cfg.make_imgs:
-        cam_distance = offset * 6
-        cam_target_pose = [0, 0, 0]
-        save_path = root_path / f"paper/images/{cfg.robot.name}"
-        save_path.mkdir(exist_ok=True)
-        render_orbiting_animation(
-            pb,
-            cam_target_pose=cam_target_pose,
-            cam_distance=cam_distance,
-            anim_time=2,
-            fps=2,
-            periods=1,
-            pitch_sin_amplitude=0,
-            init_roll_pitch_yaw=(0, 90, 0) if G.order() > 2 else (0, 0, 0),
-            invert_roll="dh" in cfg.robot.group_label.lower(),
-            save_path=save_path,
-            gen_gif=False,
-            gen_imgs=True,
-        )
-    if cfg.gui:
-        while True:
-            time.sleep(0.1)
-
-        pb.disconnect()
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--robot", default="solo", help="catalogue robot id")
+    parser.add_argument("--group", default=None, help="(sub)group, e.g. K4 or C2; default: the robot's full group")
+    parser.add_argument("--backend", default="mujoco", choices=["mujoco", "simple"])
+    parser.add_argument("--gui", action="store_true", help="open the simulator's interactive viewer")
+    parser.add_argument("--make-gif", action="store_true", help="render an orbiting GIF")
+    parser.add_argument("--make-imgs", action="store_true", help="render a few still views")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--angle-sweep", type=float, default=0.55, help="half-range of the random joint positions")
+    parser.add_argument("--no-tint", action="store_true", help="keep the model's own colors")
+    parser.add_argument("--width", type=int, default=812)
+    parser.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("outputs/symmetry_visualization"))
+    args = parser.parse_args(argv)
+    visualize(args.robot, args.group, args.backend, gui=args.gui, seed=args.seed, angle_sweep=args.angle_sweep,
+              make_gif=args.make_gif, make_imgs=args.make_imgs, out_dir=args.out_dir, tint=not args.no_tint,
+              width=args.width)
 
 
 if __name__ == "__main__":
