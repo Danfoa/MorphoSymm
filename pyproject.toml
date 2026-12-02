@@ -6,7 +6,7 @@ allow-direct-references = true   # We use custom branch of escnn with some devel
 
 [project]
 name = "morpho-symm"
-version = "0.1.13"
+version = "0.1.14"
 keywords = ["morphological symmetry", "locomotion", "dynamical systems", "robot symmetries", "symmetry"]
 description = "Tools for the identification, study, and exploitation of morphological symmetries in robotics"
 readme = "README.md"
@@ -28,7 +28,7 @@ dependencies = [
     "hydra-core",
     "scipy>=1.6",        # Need scipy.spatial.transform API
     "robot_descriptions",
-    #    "lie-learn>=0.0.2",  # Fix version for compatibility
+    "lie-learn @ git+https://github.com/AMLab-Amsterdam/lie_learn.git",
     "escnn>=1.0.0",
     "networkx>=2.5",     # Used to construct ESCNN reps from sets of numpy arrays.
     "pytest",
